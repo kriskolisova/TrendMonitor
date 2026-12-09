@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
 import db
+from collector.readers import PUBLISHERS, discover, read_article
 
 SERVICE = "collector"
 MAX_PER_SOURCE = 15
@@ -13,7 +14,7 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 
 
 def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "desk-research/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "TrendMoni/0.1"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         return resp.read()
 
@@ -66,15 +67,29 @@ def main():
         sources = conn.execute(
             "SELECT id, name, kind, url FROM sources WHERE active"
         ).fetchall()
+        errors = []
+        readable_sources = 0
         for source_id, name, kind, url in sources:
             try:
-                items = list(READERS[kind](url))[:MAX_PER_SOURCE]
+                items = (discover(kind, url) if kind in PUBLISHERS else list(READERS[kind](url)))[:MAX_PER_SOURCE]
             except Exception as error:
                 # one broken source does not stop the run
                 db.log(SERVICE, f"источник «{name}» недоступен: {error}")
+                errors.append(f"{name}: {str(error)[:160]}")
                 continue
+            readable_sources += 1
             new = 0
             for item in items:
+                # Avoid downloading and analysing the same article on every run.
+                if conn.execute("SELECT 1 FROM materials WHERE url = %s", (item["url"],)).fetchone():
+                    continue
+                if kind in PUBLISHERS:
+                    try:
+                        item = read_article(kind, item)
+                    except Exception as error:
+                        db.log(SERVICE, f"материал {item['url']} недоступен: {error}")
+                        errors.append(f"{name}: статья недоступна")
+                        continue
                 row = conn.execute(
                     """INSERT INTO materials (source_id, run_id, url, title, text, published_at)
                        VALUES (%s, %s, %s, %s, %s, %s)
@@ -97,9 +112,13 @@ def main():
                 total_new,
                 f"{name}: взял {len(items)}, новых {new}",
             )
-        db.finish_run(
-            conn, SERVICE, run_id, total_new, f"новых материалов в базе: {total_new}"
-        )
+        note = f"новых материалов в базе: {total_new}"
+        if errors:
+            note += f"; ошибок доступа/чтения: {len(errors)}; " + "; ".join(dict.fromkeys(errors))
+        if sources and not readable_sources:
+            raise RuntimeError(note)
+        else:
+            db.finish_run(conn, SERVICE, run_id, total_new, note[:900])
     except Exception as error:
         db.fail_run(conn, SERVICE, run_id, error)
         raise

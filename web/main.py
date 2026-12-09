@@ -11,7 +11,7 @@ SERVICE = "web"
 PAGE = """<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Desk Research: разговоры об AI</title>
+<title>TrendMoni</title>
 <style>
   body {{ font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #f6f5f1; color: #1a1a1a; }}
   main {{ max-width: 960px; margin: 0 auto; padding: 24px 16px; }}
@@ -30,8 +30,8 @@ PAGE = """<!doctype html>
   .tag {{ background: #e8f5c8; padding: 1px 6px; white-space: nowrap; }}
 </style></head>
 <body><main>
-<h1>Desk Research: разговоры об AI</h1>
-<div class="muted">Система ведущих потока. Страница обновляется при каждом открытии.</div>
+<h1>TrendMoni</h1>
+<div class="muted">Банковские решения, финансовое поведение и общие трендовые сигналы. Страница обновляется при каждом открытии.</div>
 
 <div class="map">
   <div class="block"><b>Сбор</b><span>collector: обходит источники</span></div><div class="arrow">&rarr;</div>
@@ -58,18 +58,18 @@ ROW = '<tr><td>{date}</td><td>{source}</td><td>{entity}</td><td><a href="{url}" 
 
 def render(conn):
     sources, materials, findings = conn.execute(
-        "SELECT (SELECT count(*) FROM sources), (SELECT count(*) FROM materials), (SELECT count(*) FROM findings)"
+        "SELECT (SELECT count(*) FROM sources WHERE active), (SELECT count(*) FROM materials), (SELECT count(*) FROM findings)"
     ).fetchone()
     last = conn.execute(
         "SELECT status, started_at FROM runs WHERE service = 'collector' ORDER BY id DESC LIMIT 1"
     ).fetchone()
     last_run = f"{last[1]:%d.%m %H:%M} UTC, {last[0]}" if last else "еще не было"
     rows = conn.execute(
-        """SELECT m.published_at, s.name, f.entity, f.summary, m.url
+        """SELECT coalesce(m.published_at, m.collected_at), s.name, f.entity, f.summary, m.url
            FROM findings f
            JOIN materials m ON m.id = f.material_id
            JOIN sources s ON s.id = m.source_id
-           ORDER BY m.published_at DESC NULLS LAST LIMIT 100"""
+           ORDER BY coalesce(m.published_at, m.collected_at) DESC LIMIT 100"""
     ).fetchall()
     rows_html = (
         "\n".join(

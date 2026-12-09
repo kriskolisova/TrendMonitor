@@ -7,6 +7,7 @@ from pathlib import Path
 import psycopg
 
 SCHEMA = Path(__file__).with_name("schema.sql")
+MIGRATION = Path(__file__).with_name("migrate-trends.sql")
 
 
 def connect():
@@ -17,12 +18,12 @@ SCHEMA_LOCK = 4207  # any fixed number shared by all blocks
 
 
 def init_schema(conn):
-    # blocks start at the same time on a fresh database; the lock lets one create the tables
-    conn.execute("SELECT pg_advisory_lock(%s)", (SCHEMA_LOCK,))
-    try:
+    # Every service may start first. Schema + transition commit together, under
+    # one transaction-scoped lock, for both fresh and existing databases.
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_LOCK,))
         conn.execute(SCHEMA.read_text())
-    finally:
-        conn.execute("SELECT pg_advisory_unlock(%s)", (SCHEMA_LOCK,))
+        conn.execute(MIGRATION.read_text())
 
 
 def log(service, message):

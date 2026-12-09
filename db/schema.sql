@@ -1,4 +1,4 @@
--- Desk Research: five tables.
+-- TrendMoni: five tables.
 -- sources     -> where we collect from
 -- materials   -> what the collector brought (one row per link)
 -- findings    -> what the worker extracted with the model
@@ -8,14 +8,14 @@
 CREATE TABLE IF NOT EXISTS sources (
     id          SERIAL PRIMARY KEY,
     name        TEXT NOT NULL UNIQUE,
-    kind        TEXT NOT NULL,            -- hn | arxiv | rss
+    kind        TEXT NOT NULL,            -- publisher reader: markswebb | finextra | pymnts | trendhunter | springwise
     url         TEXT NOT NULL,
     active      BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS runs (
     id           SERIAL PRIMARY KEY,
-    service      TEXT NOT NULL,           -- collector | worker | bot
+    service      TEXT NOT NULL,           -- collector | worker | bot | migration
     status       TEXT NOT NULL,           -- started | running | finished | failed
     started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at  TIMESTAMPTZ,
@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS materials (
 CREATE TABLE IF NOT EXISTS findings (
     id              SERIAL PRIMARY KEY,
     material_id     INTEGER NOT NULL UNIQUE REFERENCES materials(id),
-    entity          TEXT,                 -- company the material is about
+    entity          TEXT,                 -- main company / organisation, or NULL
     summary         TEXT NOT NULL,
     model           TEXT NOT NULL,
     prompt_version  TEXT NOT NULL,
@@ -55,9 +55,9 @@ CREATE TABLE IF NOT EXISTS subscribers (
 );
 
 INSERT INTO sources (name, kind, url) VALUES
-    ('Hacker News', 'hn',    'https://hn.algolia.com/api/v1/search_by_date?query=AI&tags=story&hitsPerPage=15'),
-    ('Hacker News: Anthropic', 'hn', 'https://hn.algolia.com/api/v1/search_by_date?query=Anthropic&tags=story&hitsPerPage=15'),
-    ('Hacker News: OpenAI',    'hn', 'https://hn.algolia.com/api/v1/search_by_date?query=OpenAI&tags=story&hitsPerPage=15'),
-    ('arXiv cs.AI', 'arxiv', 'https://export.arxiv.org/api/query?search_query=cat:cs.AI&sortBy=submittedDate&sortOrder=descending&max_results=10'),
-    ('Хабр: ИИ',    'rss',   'https://habr.com/ru/rss/hubs/artificial_intelligence/articles/')
+    ('Markswebb: блог', 'markswebb', 'https://www.markswebb.ru/blog/'),
+    ('Finextra: Mobile & online banking', 'finextra', 'https://www.finextra.com/keywords/mobile'),
+    ('PYMNTS: финансовое поведение', 'pymnts', 'https://www.pymnts.com/trendscapes/consumer-sentiment-financial-resilience/'),
+    ('Trend Hunter: общая лента', 'trendhunter', 'https://www.trendhunter.com/'),
+    ('Springwise: Open access library', 'springwise', 'https://springwise.com/content/blog/')
 ON CONFLICT (name) DO NOTHING;

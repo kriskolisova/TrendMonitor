@@ -106,7 +106,8 @@ def setup(conn):
     # before the first subscriber, old findings count as sent: the bot pushes only what comes later
     if not conn.execute("SELECT 1 FROM subscribers LIMIT 1").fetchone():
         marked = conn.execute(
-            "UPDATE findings SET sent_at = now() WHERE sent_at IS NULL"
+            "UPDATE findings f SET sent_at = now() FROM materials m JOIN sources s ON s.id = m.source_id"
+            " WHERE f.material_id = m.id AND f.sent_at IS NULL AND s.active"
         ).rowcount
         if marked:
             db.log(
@@ -121,19 +122,26 @@ def send_new(conn):
     """One message per collection: waits until the worker has sorted it, then sends a summary to every subscriber."""
     # the worker is still busy while materials wait in the queue or the collector is running
     busy = conn.execute(
-        "SELECT EXISTS (SELECT 1 FROM materials WHERE status = 'new')"
+        "SELECT EXISTS (SELECT 1 FROM materials m JOIN sources s ON s.id = m.source_id"
+        " WHERE m.status = 'new' AND s.active)"
         " OR EXISTS (SELECT 1 FROM runs WHERE service = 'collector' AND status IN ('started', 'running')"
-        "            AND started_at > now() - interval '30 minutes')"
+        "            AND started_at > now() - interval '30 minutes'"
+        "            AND started_at >= coalesce((SELECT finished_at FROM runs"
+        "                WHERE service = 'migration' AND note = 'sources-trends-v2' AND status = 'finished'"
+        "                ORDER BY id DESC LIMIT 1), '-infinity'::timestamptz))"
     ).fetchone()[0]
     if busy:
         return
     subscribers = [row[0] for row in conn.execute("SELECT chat_id FROM subscribers")]
-    ids = [row[0] for row in conn.execute("SELECT id FROM findings WHERE sent_at IS NULL")]
+    ids = [row[0] for row in conn.execute(
+        "SELECT f.id FROM findings f JOIN materials m ON m.id = f.material_id"
+        " JOIN sources s ON s.id = m.source_id WHERE f.sent_at IS NULL AND s.active"
+    )]
     if not subscribers or not ids:
         return
     companies = conn.execute(
         "SELECT coalesce(entity, 'без компании'), count(*) FROM findings WHERE id = ANY(%s)"
-        " GROUP BY entity ORDER BY entity IS NULL, count(*) DESC",
+        " GROUP BY entity ORDER BY entity IS NULL, count(*) DESC LIMIT 5",
         (ids,),
     ).fetchall()
     latest = conn.execute(
@@ -143,6 +151,9 @@ def send_new(conn):
         (ids, LATEST),
     ).fetchall()
     text = f"<b>Новых находок: {len(ids)}</b>\n" + " · ".join(f"{html.escape(name)} {count}" for name, count in companies)
+    remaining = len(ids) - sum(count for _, count in companies)
+    if remaining:
+        text += f" · другие {remaining}"
     text += "\n\nСвежие:\n\n" + "\n\n".join(finding_lines(latest))
     if len(ids) > LATEST:
         text += f"\n\nЕще {len(ids) - LATEST} в ленте."
@@ -199,9 +210,10 @@ def handle(conn, message):
         )
         latest = conn.execute(
             "SELECT f.summary, f.entity, m.url, s.name FROM findings f"
-            " JOIN materials m ON m.id = f.material_id JOIN sources s ON s.id = m.source_id ORDER BY f.id DESC LIMIT 5"
+            " JOIN materials m ON m.id = f.material_id JOIN sources s ON s.id = m.source_id"
+            " WHERE s.active ORDER BY f.id DESC LIMIT 5"
         ).fetchall()
-        text = "Готово, вы подписаны. После каждого сбора пришлю сюда одну сводку: сколько новых находок и по каким компаниям."
+        text = "Готово, вы подписаны. После каждого сбора пришлю одну сводку: банковские решения, финансовое поведение и общие трендовые сигналы."
         if latest:
             text += "\n\nПоследние:\n\n" + "\n\n".join(finding_lines(latest))
         text += "\n\nВсе находки в ленте: кнопка ниже или «Лента» рядом с полем ввода. /status покажет, как работают блоки."
@@ -342,7 +354,7 @@ def page_data(conn):
             ("sources", "materials", "findings", "runs", "subscribers"),
             conn.execute(
                 "SELECT (SELECT count(*) FROM sources WHERE active), (SELECT count(*) FROM materials),"
-                " (SELECT count(*) FROM findings), (SELECT count(*) FROM runs), (SELECT count(*) FROM subscribers)"
+                " (SELECT count(*) FROM findings), (SELECT count(*) FROM runs WHERE service <> 'migration'), (SELECT count(*) FROM subscribers)"
             ).fetchone(),
         )
     )
