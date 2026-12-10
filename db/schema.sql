@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS subscribers (
 
 INSERT INTO sources (name, kind, url) VALUES
     ('Markswebb: блог', 'markswebb', 'https://www.markswebb.ru/blog/'),
-    ('Finextra: Mobile & online banking', 'finextra', 'https://www.finextra.com/keywords/mobile'),
+    ('Finextra: Research', 'finextra', 'https://www.finextra.com/research'),
     ('PYMNTS: финансовое поведение', 'pymnts', 'https://www.pymnts.com/trendscapes/consumer-sentiment-financial-resilience/'),
     ('Trend Hunter: общая лента', 'trendhunter', 'https://www.trendhunter.com/'),
     ('Springwise: Open access library', 'springwise', 'https://springwise.com/content/blog/')

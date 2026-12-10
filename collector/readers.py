@@ -109,7 +109,8 @@ def keep_path(kind, path):
     if kind == "pymnts":
         return bool(re.fullmatch(r"/report/[^/]+/[^/]+/?", path))
     if kind == "finextra":
-        return bool(re.match(r"/(newsarticle|pressarticle|featurearticle)/\d+/", path))
+        # articles live under /<section>/<numeric id>/<slug>, e.g. /newsarticle/48748/...
+        return bool(re.match(r"/[a-z-]+/\d+/[^/]+", path))
     if kind == "trendhunter":
         return bool(re.fullmatch(r"/trends/[^/]+/?", path))
     if kind == "springwise":
