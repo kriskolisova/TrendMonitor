@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 MAX_TEXT = 8000
 MAX_RESPONSE = 5_000_000
 MIN_TEXT = 120
+MIN_ANNOUNCEMENT = 60
 PUBLISHERS = {"markswebb", "finextra", "pymnts", "trendhunter", "springwise"}
 FEEDS = {
     "finextra": "https://www.finextra.com/rss/channel.aspx?channel=mobile",
@@ -235,7 +236,15 @@ def parse_article(kind, item, data):
 
     # Never analyse a login/challenge page or a subscriber-only teaser.
     if any(node.get("isAccessibleForFree") in (False, "false", "False") for node in articles):
-        raise ValueError("полный текст требует подписки")
+        # Only the public announcement (title + meta description) is used; the body is never read.
+        meta = soup.select_one('meta[property="og:description"], meta[name="description"]')
+        announcement = clean_text(
+            (meta.get("content") if meta else "") or next((n.get("description") for n in articles if isinstance(n.get("description"), str)), "")
+        )
+        if len(announcement) < MIN_ANNOUNCEMENT:
+            raise ValueError("полный текст требует подписки, открытого анонса нет")
+        result["text"] = f"[Открыт только анонс, полный текст платный] {result['title']}. {announcement}"[:MAX_TEXT]
+        return result
     for tag in soup.select("script, style, nav, footer, aside, form, .related, .related-posts, .newsletter, .share, .social-share, .sharing"):
         tag.decompose()
     selectors = {

@@ -66,6 +66,20 @@ class ReaderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 readers.parse_article('pymnts', item, html)
 
+    def test_paid_article_uses_only_the_public_announcement(self):
+        item = {'url': 'https://www.pymnts.com/report/study/test/', 'title': 'Old', 'text': '', 'published_at': None}
+        html = (
+            '<meta property="og:description" content="PYMNTS Intelligence examines how multiple BNPL plans affect repayment risk.">'
+            '<h1>Five Plans, One Paycheck</h1>'
+            '<script type="application/ld+json">{"@type":"Report","isAccessibleForFree":"False","datePublished":"2026-12-09T09:03:00+00:00",'
+            '"articleBody":"SECRET paid body ' + 'x ' * 100 + '"}</script>'
+        )
+        result = readers.parse_article('pymnts', item, html)
+        self.assertEqual(result['title'], 'Five Plans, One Paycheck')
+        self.assertIn('BNPL plans affect repayment risk', result['text'])
+        self.assertIn('только анонс', result['text'])
+        self.assertNotIn('SECRET', result['text'])
+
     def test_feed_fallback_is_the_same_source_and_keeps_dates(self):
         feed = b'''<rss><channel><item><title>New bank app</title>
         <link>https://www.finextra.com/newsarticle/123/app?utm_source=rss</link>
