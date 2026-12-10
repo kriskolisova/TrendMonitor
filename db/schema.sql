@@ -58,6 +58,6 @@ INSERT INTO sources (name, kind, url) VALUES
     ('Markswebb: блог', 'markswebb', 'https://www.markswebb.ru/blog/'),
     ('Finextra: Research', 'finextra', 'https://www.finextra.com/research'),
     ('PYMNTS: финансовое поведение', 'pymnts', 'https://www.pymnts.com/trendscapes/consumer-sentiment-financial-resilience/'),
-    ('Trend Hunter: общая лента', 'trendhunter', 'https://www.trendhunter.com/'),
+    ('Trend Hunter: общая лента', 'trendhunter', 'https://www.trendhunter.com/trends'),
     ('Springwise: Open access library', 'springwise', 'https://springwise.com/content/blog/')
 ON CONFLICT (name) DO NOTHING;
