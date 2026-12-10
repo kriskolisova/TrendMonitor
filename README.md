@@ -10,7 +10,7 @@ TrendMoni — проект для сбора публикаций, анализ�
 |---|---|
 | Markswebb | https://www.markswebb.ru/blog/ |
 | Finextra: Research | https://www.finextra.com/research |
-| PYMNTS: финансовое поведение | https://www.pymnts.com/trendscapes/consumer-sentiment-financial-resilience/ |
+| PYMNTS: Trendscapes | https://www.pymnts.com/trendscapes/ |
 | Trend Hunter: общая лента | https://www.trendhunter.com/trends |
 | Springwise: Open access library | https://springwise.com/content/blog/ |
 
