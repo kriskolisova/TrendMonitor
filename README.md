@@ -11,7 +11,7 @@ TrendMoni — проект для сбора публикаций, анализ�
 | Markswebb | https://www.markswebb.ru/blog/ |
 | Finextra: Research | https://www.finextra.com/research |
 | PYMNTS: финансовое поведение | https://www.pymnts.com/trendscapes/consumer-sentiment-financial-resilience/ |
-| Trend Hunter: общая лента | https://www.trendhunter.com/ |
+| Trend Hunter: общая лента | https://www.trendhunter.com/trends |
 | Springwise: Open access library | https://springwise.com/content/blog/ |
 
 Список хранится в PostgreSQL, в таблице `sources`; начальные записи заданы в `db/schema.sql`. Дополнительные разделы, пагинация и PDF не обходятся. Каталог остальных кандидатов и ограничения доступа — в [docs/sources.md](docs/sources.md).

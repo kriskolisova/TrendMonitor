@@ -37,3 +37,18 @@ BEGIN
         VALUES ('migration', 'finished', now(), 'sources-finextra-research');
     END IF;
 END $$;
+
+-- One-time: Trend Hunter is read from the /trends page instead of the home page.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM runs
+        WHERE service = 'migration' AND status = 'finished' AND note = 'sources-trendhunter-trends'
+    ) THEN
+        UPDATE sources SET url = 'https://www.trendhunter.com/trends'
+        WHERE kind = 'trendhunter' AND url = 'https://www.trendhunter.com/';
+
+        INSERT INTO runs (service, status, finished_at, note)
+        VALUES ('migration', 'finished', now(), 'sources-trendhunter-trends');
+    END IF;
+END $$;
