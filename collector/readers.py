@@ -5,6 +5,7 @@ reported to the collector; a blocked page is never treated as an empty feed.
 """
 
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -23,6 +24,36 @@ FEEDS = {
     "finextra": "https://www.finextra.com/rss/channel.aspx?channel=mobile",
     "trendhunter": "https://www.trendhunter.com/rss",
 }
+EXA_URL = "https://api.exa.ai/contents"
+
+
+def exa_contents(urls, **options):
+    """Fallback for pages that answer 403 to a plain request (Cloudflare). Needs EXA_API_KEY."""
+    key = os.environ.get("EXA_API_KEY")
+    if not key:
+        raise ValueError("страница закрыта (403), а EXA_API_KEY не задан")
+    body = json.dumps({"urls": urls, **options}).encode()
+    request = urllib.request.Request(
+        EXA_URL, data=body, method="POST",
+        headers={"x-api-key": key, "Content-Type": "application/json", "User-Agent": "TrendMoni/0.2"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            payload = json.loads(response.read(MAX_RESPONSE + 1))
+    except urllib.error.HTTPError as error:
+        error.close()
+        raise ValueError(f"Exa вернула HTTP {error.code}") from None
+    for status in payload.get("statuses", []):
+        if status.get("status") != "success":
+            code = (status.get("error") or {}).get("httpStatusCode")
+            raise ValueError(f"Exa не получила страницу: {(status.get('error') or {}).get('tag', 'ошибка')} {code or ''}".strip())
+    if not payload.get("results"):
+        raise ValueError("Exa вернула пустой ответ")
+    return payload["results"]
+
+
+def blocked(error):
+    return isinstance(error, urllib.error.HTTPError) and error.code in (401, 403, 429)
 
 
 def fetch(url):
@@ -72,6 +103,22 @@ def parse_date(value):
     return moment.isoformat()
 
 
+def keep_path(kind, path):
+    if kind == "markswebb":
+        return bool(re.fullmatch(r"/blog/[^/]+/?", path))
+    if kind == "pymnts":
+        return bool(re.fullmatch(r"/report/[^/]+/[^/]+/?", path))
+    if kind == "finextra":
+        # articles live under /<section>/<numeric id>/<slug>, e.g. /newsarticle/48748/...
+        return bool(re.match(r"/[a-z-]+/\d+/[^/]+", path))
+    if kind == "trendhunter":
+        return bool(re.fullmatch(r"/trends/[^/]+/?", path))
+    if kind == "springwise":
+        return bool(re.fullmatch(r"/[^/]+/[^/]+/?", path)) and path.split("/")[1] not in (
+            "content", "category", "feature-type", "my-springwise")
+    return True
+
+
 def parse_listing(kind, url, data):
     soup = BeautifulSoup(data, "html.parser")
     if kind == "markswebb":
@@ -88,19 +135,7 @@ def parse_listing(kind, url, data):
         link = canonical_url(anchor["href"], url)
         if not link or link in seen:
             continue
-        path = urlsplit(link).path
-        if kind == "markswebb" and not re.fullmatch(r"/blog/[^/]+/?", path):
-            continue
-        if kind == "pymnts" and not re.fullmatch(r"/report/[^/]+/[^/]+/?", path):
-            continue
-        if kind == "finextra" and not re.match(r"/(newsarticle|pressarticle|featurearticle)/\d+/", path):
-            continue
-        if kind == "trendhunter" and not re.fullmatch(r"/trends/[^/]+/?", path):
-            continue
-        if kind == "springwise" and (
-            not re.fullmatch(r"/[^/]+/[^/]+/?", path)
-            or path.split("/")[1] in ("content", "category", "feature-type", "my-springwise")
-        ):
+        if not keep_path(kind, urlsplit(link).path):
             continue
         heading = anchor.select_one(".b-article__title, h2, h3, h4")
         title = clean_text((heading or anchor).get_text(" ", strip=True))
@@ -134,15 +169,36 @@ def parse_feed(url, data):
     return result
 
 
+def discover_exa(kind, url):
+    page = exa_contents([url], text=False, extras={"links": 100})[0]
+    result, seen = [], set()
+    for href in (page.get("extras") or {}).get("links", []):
+        link = canonical_url(href, url)
+        if not link or link in seen or not keep_path(kind, urlsplit(link).path):
+            continue
+        seen.add(link)
+        slug = urlsplit(link).path.rstrip("/").rsplit("/", 1)[-1].replace("-", " ")
+        result.append({"url": link, "title": slug, "text": "", "published_at": None})
+    if not result:
+        raise ValueError("Exa не нашла публикаций на странице")
+    return result
+
+
 def discover(kind, url):
     try:
         return parse_listing(kind, url, fetch(url))
     except (urllib.error.HTTPError, ValueError) as error:
+        denied = blocked(error)
         if isinstance(error, urllib.error.HTTPError):
             error.close()
-        if kind not in FEEDS:
-            raise
-        return parse_feed(url, fetch(FEEDS[kind]))
+        if kind in FEEDS:
+            try:
+                return parse_feed(url, fetch(FEEDS[kind]))
+            except (urllib.error.HTTPError, ValueError, ET.ParseError):
+                pass
+        if denied:
+            return discover_exa(kind, url)
+        raise
 
 
 def json_nodes(value):
@@ -206,5 +262,24 @@ def parse_article(kind, item, data):
     return result
 
 
+def read_article_exa(item):
+    page = exa_contents([item["url"]], text=True)[0]
+    text = clean_text(page.get("text"))
+    if len(text) < MIN_TEXT:
+        raise ValueError("недостаточно открытого текста статьи; материал не отправлен модели")
+    result = dict(item)
+    result["title"] = clean_text(page.get("title")) or item["title"]
+    result["published_at"] = parse_date(page.get("publishedDate")) or item["published_at"]
+    result["text"] = text[:MAX_TEXT]
+    return result
+
+
 def read_article(kind, item):
-    return parse_article(kind, item, fetch(item["url"]))
+    try:
+        data = fetch(item["url"])
+    except urllib.error.HTTPError as error:
+        error.close()
+        if not blocked(error):
+            raise
+        return read_article_exa(item)
+    return parse_article(kind, item, data)
