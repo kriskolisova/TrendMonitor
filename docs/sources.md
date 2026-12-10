@@ -11,7 +11,7 @@
 |---|---|---|
 | Markswebb | https://www.markswebb.ru/blog/ | Исследования банковских сервисов, клиентские проблемы, лучшие практики и изменения продуктов. |
 | Finextra | https://www.finextra.com/research | Новые функции банковских приложений и цифрового обслуживания. |
-| PYMNTS | https://www.pymnts.com/trendscapes/consumer-sentiment-financial-resilience/ | Финансовое поведение, сбережения, кредитная нагрузка и потребности клиентов. |
+| PYMNTS | https://www.pymnts.com/trendscapes/ | Исследования и трекеры по всем темам: потребители, платежи, мошенничество, ИИ, розница, бизнес. |
 | Trend Hunter | https://www.trendhunter.com/trends | Общий поток новых явлений, продуктов и идей из разных сфер, без обязательной связи с банками. |
 | Springwise | https://springwise.com/content/blog/ | Только Open access library, публикации об инновациях в разных отраслях. |
 
